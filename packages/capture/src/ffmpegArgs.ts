@@ -213,8 +213,8 @@ function encoderArgs(encoder: H264Encoder, fps: number, quality: CaptureOptions[
 }
 
 /** Frames to yuv420p at even sizes; ddagrab frames live on the GPU first. */
-export function videoFilter(backend: Backend): string {
-  const common = "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p";
+export function videoFilter(backend: Backend, fps = 30): string {
+  const common = `fps=${fps},scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p`;
   return backend === "ddagrab" ? `hwdownload,format=bgra,${common}` : common;
 }
 
@@ -264,13 +264,23 @@ export function buildFfmpegArgs(plan: CapturePlan): string[] {
   if (filterComplex) args.push("-filter_complex", filterComplex);
   args.push("-map", videoMap);
   if (audioMap) args.push("-map", audioMap);
-  args.push("-vf", videoFilter(plan.video.backend));
+  args.push("-vf", videoFilter(plan.video.backend, plan.fps));
   args.push(...encoderArgs(plan.encoder, plan.fps, plan.quality));
   if (audioMap) args.push("-c:a", "aac", "-b:a", "128k", "-ac", "2");
   if (plan.maxSeconds !== undefined && plan.maxSeconds > 0) args.push("-t", String(plan.maxSeconds));
   // A still screen compresses to almost nothing, so without flushing the
   // header and fragments can sit in ffmpeg's output buffer for many seconds
   // and a crash would leave a file with no moov.
-  args.push("-flush_packets", "1", "-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", plan.output);
+  args.push(
+  "-flush_packets",
+  "1",
+  "-video_track_timescale",
+  "30000",
+  "-movflags",
+  "+frag_keyframe+empty_moov+default_base_moof",
+  "-f",
+  "mp4",
+  plan.output,
+);
   return args;
 }

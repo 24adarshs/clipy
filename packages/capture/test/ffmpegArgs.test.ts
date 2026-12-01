@@ -31,11 +31,19 @@ describe("buildFfmpegArgs", () => {
       "-hide_banner", "-loglevel", "info", "-nostats", "-y",
       "-f", "x11grab", "-draw_mouse", "1", "-framerate", "30", "-i", ":99",
       "-map", "0:v:0",
-      "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
+      "-vf", "fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
       "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-g", "60",
-      "-flush_packets", "1", "-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "/tmp/out.mp4",
+      "-flush_packets", "1","-video_track_timescale", "30000", "-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "/tmp/out.mp4",
     ]);
   });
+
+  it("uses a stable MP4 video track timescale", () => {
+  const args = buildFfmpegArgs({
+    ...base,
+    video: { backend: "x11grab", xDisplay: ":0" },
+  });
+  expect(after(args, "-video_track_timescale")).toBe("30000");
+});
 
   it("crops one monitor of an X screen, at even sizes", () => {
     const args = buildFfmpegArgs({ ...base, video: { backend: "x11grab", xDisplay: ":0", rect: { x: 1920, y: 0, width: 1281, height: 1025 } } });
@@ -154,7 +162,7 @@ describe("buildFfmpegArgs", () => {
   it("records Windows with ddagrab, downloading frames from the GPU", () => {
     const args = buildFfmpegArgs({ ...base, video: { backend: "ddagrab", outputIndex: 1 }, audio: { backend: "dshow", device: "Microphone (Realtek(R) Audio)" } });
     expect(args.join(" ")).toContain("-f lavfi -i ddagrab=output_idx=1:framerate=30:draw_mouse=1");
-    expect(after(args, "-vf")).toBe("hwdownload,format=bgra,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p");
+    expect(after(args, "-vf")).toBe("hwdownload,format=bgra,fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p");
     // The dshow device name stays one argv element, spaces and all.
     expect(args).toContain("audio=Microphone (Realtek(R) Audio)");
   });
@@ -188,6 +196,7 @@ describe("buildFfmpegArgs", () => {
     expect(after(args, "-t")).toBe("90");
     expect(after(args, "-g")).toBe("30");
     expect(after(args, "-framerate")).toBe("15");
+    expect(after(args, "-vf")).toContain("fps=15,");
   });
 
   it("uses the platform hardware encoder when there is no libx264", () => {
@@ -200,7 +209,7 @@ describe("buildFfmpegArgs", () => {
 
   it("always writes a fragmented MP4 to the output path last", () => {
     const args = buildFfmpegArgs({ ...base, video: { backend: "ddagrab", outputIndex: 0 } });
-    expect(args.slice(-7)).toEqual(["-flush_packets", "1", "-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "/tmp/out.mp4"]);
+    expect(args.slice(-9)).toEqual(["-flush_packets", "1","-video_track_timescale", "30000", "-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "/tmp/out.mp4"]);
   });
 
   it("draws the cursor by default and when cursor is true", () => {
